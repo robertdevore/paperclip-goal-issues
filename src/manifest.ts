@@ -15,10 +15,10 @@ const goalIssuesSlot = {
 };
 
 const issueGoalsSlot = {
-  type: "detailTab" as const,
-  id: "issue-goals-detail-tab",
+  type: "taskDetailView" as const,
+  id: "issue-goals-panel",
   displayName: "Goals",
-  exportName: "IssueGoalsDetailTab",
+  exportName: "IssueGoalsPanel",
   entityTypes: ["issue" as const],
   order: 40,
 };
@@ -26,7 +26,7 @@ const issueGoalsSlot = {
 const manifest: PaperclipPluginManifestV1 = {
   id: "robertdevore.paperclip-goal-issues",
   apiVersion: 1,
-  version: "0.1.1",
+  version: "0.1.2",
   displayName: "Goal Issues",
   description: "Track issues related to Paperclip goals without changing Paperclip core.",
   author: "Robert DeVore",
@@ -37,6 +37,8 @@ const manifest: PaperclipPluginManifestV1 = {
     "database.namespace.write",
     "goals.read",
     "issues.read",
+    "ui.page.register",
+    "ui.sidebar.register",
     "ui.detailTab.register"
   ],
   entrypoints: {
@@ -49,7 +51,12 @@ const manifest: PaperclipPluginManifestV1 = {
     coreReadTables: ["goals", "issues"]
   },
   ui: {
-    slots: [goalIssuesSlot, issueGoalsSlot]
+    slots: [
+      goalIssuesSlot,
+      issueGoalsSlot,
+      { type: "sidebar", id: "goal-issues-sidebar", displayName: "Goal Issues", exportName: "GoalIssuesSidebar" },
+      { type: "page", id: "goal-issues-page", displayName: "Goal Issues", exportName: "GoalIssuesPage", routePath: "goal-issues" },
+    ]
   }
 };
 

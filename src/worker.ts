@@ -18,11 +18,16 @@ function tableName(namespace: string): string {
   return `${namespace}.goal_issue_links`;
 }
 
-async function listAllIssues(ctx: PluginContext, companyId: string): Promise<Issue[]> {
-  const all: Issue[] = [];
-  for (let offset = 0; offset < 10_000; offset += PAGE_SIZE) {
+type IssueRow = Pick<Issue, "id" | "identifier" | "title" | "status" | "goalId">;
+
+async function listAllIssues(ctx: PluginContext, companyId: string): Promise<IssueRow[]> {
+  const all: IssueRow[] = [];
+  for (let offset = 0;; offset += PAGE_SIZE) {
     const page = await ctx.issues.list({ companyId, limit: PAGE_SIZE, offset });
-    all.push(...page);
+    // Avoid retaining descriptions and execution metadata for every task.
+    for (const { id, identifier, title, status, goalId } of page) {
+      all.push({ id, identifier, title, status, goalId });
+    }
     if (page.length < PAGE_SIZE) break;
   }
   return all;
@@ -54,9 +59,8 @@ async function getRelatedGoalIds(
 
 type GoalIssuesData = {
   goal: Goal;
-  goals: Goal[];
-  related: Array<Issue & { relationship: "core" | "plugin" | "both" }>;
-  available: Issue[];
+  related: Array<IssueRow & { relationship: "core" | "plugin" | "both" }>;
+  available: IssueRow[];
 };
 
 type IssueGoalsData = {
@@ -70,9 +74,8 @@ async function readGoalIssues(
   companyId: string,
   goalId: string,
 ): Promise<GoalIssuesData> {
-  const [goal, goals, issues, pluginIssueIds] = await Promise.all([
+  const [goal, issues, pluginIssueIds] = await Promise.all([
     ctx.goals.get(goalId, companyId),
-    ctx.goals.list({ companyId, limit: 500 }),
     listAllIssues(ctx, companyId),
     getRelatedIssueIds(ctx, companyId, goalId),
   ]);
@@ -90,7 +93,6 @@ async function readGoalIssues(
 
   return {
     goal,
-    goals,
     related,
     available: issues.filter((issue) => !relatedIds.has(issue.id)),
   };
@@ -103,7 +105,7 @@ async function readIssueGoals(
 ): Promise<IssueGoalsData> {
   const [issue, goals, pluginGoalIds] = await Promise.all([
     ctx.issues.get(issueId, companyId),
-    ctx.goals.list({ companyId, limit: 500 }),
+    ctx.goals.list({ companyId }),
     getRelatedGoalIds(ctx, companyId, issueId),
   ]);
   if (!issue) throw new Error("Issue not found");
@@ -127,13 +129,13 @@ async function readIssueGoals(
 
 const plugin = definePlugin({
   async setup(ctx) {
+    ctx.data.register("goal-options", async (params) => {
+      const goals = await ctx.goals.list({ companyId: textParam(params, "companyId") });
+      return goals.map(({ id, title }) => ({ id, title }));
+    });
+
     ctx.data.register("goal-issues", async (params): Promise<GoalIssuesData> => {
-      const companyId = textParam(params, "companyId");
-      const requestedGoalId = typeof params.goalId === "string" ? params.goalId.trim() : "";
-      const goals = await ctx.goals.list({ companyId, limit: 500 });
-      const goalId = requestedGoalId || goals[0]?.id;
-      if (!goalId) throw new Error("No goals found");
-      return readGoalIssues(ctx, companyId, goalId);
+      return readGoalIssues(ctx, textParam(params, "companyId"), textParam(params, "goalId"));
     });
 
     ctx.data.register("issue-goals", async (params): Promise<IssueGoalsData> => {

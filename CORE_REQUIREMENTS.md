@@ -1,38 +1,15 @@
-# Paperclip core requirements
+# Paperclip compatibility
 
-These are the remaining core capabilities needed to make this plugin scale well. The goal detail surface is now implemented on the Paperclip development branch. The issue detail surface already supports plugin `detailTab` contributions, so issue-to-goal linking is implemented entirely in the external plugin.
+Checked against [Paperclip 820014bd](https://github.com/paperclipai/paperclip/tree/820014bd8bc8b8514ea26389eb8a4d8eb0bd7a75) and the published 2026.1221.0 plugin SDK.
 
-## 1. Render goal detail plugin slots — implemented
+## Where the controls appear
 
-The Paperclip development branch now renders goal `detailTab` contributions in the Goals detail page and passes the active company ID, company prefix, goal ID, and entity type.
+The host accepts goal entities in slot declarations, but `ui/src/pages/GoalDetail.tsx` does not mount plugin tabs. The upstream manifest and UI also lack dynamic tab badges. Use **Browse goal issues** from any task to pick a goal and see its count. Hosts with the additional goal outlet can still mount the Related Issues tab. The default task chat layout hides the issue tab strip. The **Show goals** control uses the taskDetailView outlet in `ui/src/pages/IssueDetail.tsx` and loads goal data on demand.
 
-Suggested contract:
+## Relationships and scale
 
-```tsx
-<PluginSlotOutlet
-  slotTypes={["detailTab"]}
-  context={{
-    companyId: resolvedCompanyId,
-    companyPrefix,
-    entityId: goal.id,
-    entityType: "goal",
-  }}
-/>
-```
+An issue has one native goal. Additional relationships live in the plugin namespace. Removing a plugin link leaves any native relationship intact.
 
-The exact placement can follow the existing issue/project detail slot conventions.
+`PluginIssuesClient.list` in `packages/plugins/sdk/src/types.ts` lacks a goal filter. The worker pages through visible issues in batches of 200 and retains only list fields. Each goal change still reads the entire visible company list. Keep the host's visibility checks in this path. A direct read from the issues table would skip those checks.
 
-## 2. Expose a goal filter to plugin issue reads
-
-The worker issue client can list issues by company, project, assignee, status, origin, and other fields, but not by `goalId`. Add an optional `goalId` to the plugin `ctx.issues.list()` contract and forward it through the worker RPC and host issue service. This lets plugins query one goal efficiently instead of paging through every visible issue and filtering in the plugin worker.
-
-The matching UI `IssuesListFilters` and host bridge filter should also accept `goalId` if the host intends plugins to reuse the native issue list component.
-
-## Current plugin behavior
-
-Until the `goalId` issue filter exists, this plugin:
-
-- reads native `issue.goalId` values by paging the company issue list;
-- stores additional relationships in its isolated plugin database namespace;
-- exposes the complete workflow from the goal detail page's `Related Issues` tab;
-- stores extra relationships in the plugin namespace while preserving native `issue.goalId` links.
+For large companies, request a typed goal filter, a bulk read for linked IDs and paginated search for the picker. These need to preserve visibility through worker RPC and the host service. A goal filter alone would omit plugin-only relationships.

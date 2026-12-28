@@ -4,12 +4,14 @@ import {
   usePluginAction,
   usePluginData,
   type PluginDetailTabProps,
+  type PluginPageProps,
 } from "@paperclipai/plugin-sdk/ui";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { Goal, Issue } from "@paperclipai/plugin-sdk";
 
-type RelatedIssue = Issue & { relationship: "core" | "plugin" | "both" };
-type GoalIssuesData = { goal: Goal; goals: Goal[]; related: RelatedIssue[]; available: Issue[] };
+type IssueRow = Pick<Issue, "id" | "identifier" | "title" | "status" | "goalId">;
+type RelatedIssue = IssueRow & { relationship: "core" | "plugin" | "both" };
+type GoalIssuesData = { goal: Goal; related: RelatedIssue[]; available: IssueRow[] };
 type RelatedGoal = Goal & { relationship: "core" | "plugin" | "both" };
 type IssueGoalsData = { issue: Issue; related: RelatedGoal[]; available: Goal[] };
 
@@ -50,7 +52,7 @@ const inputStyle = {
   boxSizing: "border-box",
 } as const;
 
-function issueRef(issue: Issue): string {
+function issueRef(issue: IssueRow): string {
   return issue.identifier ?? issue.id;
 }
 
@@ -60,7 +62,7 @@ function useCompanyScopedPath(path: string): string {
   return companyPrefix ? `/${companyPrefix}${path}` : path;
 }
 
-function IssueLink({ issue, children }: { issue: Issue; children: ReactNode }) {
+function IssueLink({ issue, children }: { issue: IssueRow; children: ReactNode }) {
   const navigation = useHostNavigation();
   const href = useCompanyScopedPath(`/issues/${encodeURIComponent(issueRef(issue))}`);
   return <a {...navigation.linkProps(href)} style={{ color: "inherit", textDecoration: "none" }}>{children}</a>;
@@ -72,8 +74,38 @@ function GoalLink({ goal, children }: { goal: Goal; children: ReactNode }) {
   return <a {...navigation.linkProps(href)} style={{ color: "inherit", textDecoration: "none" }}>{children}</a>;
 }
 
-function GoalIssuesSurface({ context }: { context: { companyId: string | null; entityId?: string | null } }) {
-  const [goalId, setGoalId] = useState(context.entityId ?? "");
+export function GoalIssuesSidebar() {
+  const href = useCompanyScopedPath("/goal-issues");
+  const navigation = useHostNavigation();
+  return <a {...navigation.linkProps(href)} className="block px-4 py-2 text-sm">Goal Issues</a>;
+}
+
+export function GoalIssuesPage({ context }: PluginPageProps) {
+  if (!context.companyId) return <p>Select a company to view goal issues.</p>;
+  return <GoalPicker key={context.companyId} companyId={context.companyId} />;
+}
+
+function GoalPicker({ companyId }: { companyId: string }) {
+  const [selected, setSelected] = useState("");
+  const { data, error } = usePluginData<Pick<Goal, "id" | "title">[]>("goal-options", { companyId });
+  if (error) return <p role="alert">{error.message}</p>;
+  if (!data) return <p>Loading goals…</p>;
+  if (!data.length) return <p>No goals found.</p>;
+  const goalId = data.find(goal => goal.id === selected)?.id ?? data[0].id;
+  return (
+    <main className="mx-auto max-w-7xl space-y-4 p-6">
+      <label>Goal
+        <select style={inputStyle} value={goalId} onChange={event => setSelected(event.currentTarget.value)}>
+          {data.map(goal => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
+        </select>
+      </label>
+      <GoalIssuesSurface key={goalId} context={{ companyId, entityId: goalId }} />
+    </main>
+  );
+}
+
+function GoalIssuesSurface({ context }: { context: { companyId: string | null; entityId: string } }) {
+  const goalId = context.entityId;
   const [search, setSearch] = useState("");
   const { data, loading, error, refresh } = usePluginData<GoalIssuesData>("goal-issues", {
     companyId: context.companyId,
@@ -83,14 +115,6 @@ function GoalIssuesSurface({ context }: { context: { companyId: string | null; e
   const unlinkIssue = usePluginAction("unlink-issue");
   const [pendingIssueId, setPendingIssueId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (context.entityId) setGoalId(context.entityId);
-  }, [context.entityId]);
-
-  useEffect(() => {
-    if (!goalId && data?.goals[0]) setGoalId(data.goals[0].id);
-  }, [data?.goals, goalId]);
-
   const available = useMemo(() => {
     const needle = search.trim().toLowerCase();
     if (!needle) return data?.available ?? [];
@@ -98,7 +122,6 @@ function GoalIssuesSurface({ context }: { context: { companyId: string | null; e
   }, [data?.available, search]);
 
   if (!context.companyId) return <p>Select a company to view goal issues.</p>;
-  if (!goalId) return <p>{loading ? "Loading goals…" : "No goals found."}</p>;
   if (loading && !data) return <p>Loading goal issues…</p>;
   if (error) return <p role="alert">Unable to load goal issues: {error.message}</p>;
   if (!data) return null;
@@ -252,6 +275,17 @@ function IssueGoalsSurface({ context }: { context: { companyId: string | null; e
   );
 }
 
-export function IssueGoalsDetailTab({ context }: PluginDetailTabProps) {
-  return <IssueGoalsSurface context={context} />;
+export function IssueGoalsPanel({ context }: PluginDetailTabProps) {
+  const href = useCompanyScopedPath("/goal-issues");
+  const navigation = useHostNavigation();
+  const [open, setOpen] = useState(false);
+  return (
+    <section>
+      <button type="button" style={buttonStyle} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "Hide goals" : "Show goals"}
+      </button>
+      <a {...navigation.linkProps(href)} style={{ marginLeft: "1rem" }}>Browse goal issues</a>
+      {open && <IssueGoalsSurface key={context.entityId} context={context} />}
+    </section>
+  );
 }

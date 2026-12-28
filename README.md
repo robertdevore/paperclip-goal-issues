@@ -1,49 +1,30 @@
 # Goal Issues for Paperclip
 
-Connect Paperclip goals and issues: a **Related Issues** tab on goals, a **Goals** tab on issues, and plugin-owned relationships that do not modify Paperclip core data.
+Use **Browse goal issues** on a task to browse a goal’s issues or select **Show goals** on an issue to manage additional links.
 
-This is a ready-to-install Paperclip plugin.
+Follow [Local development](#local-development) to test this checkout.
 
 - npm: [`@robertdevore/paperclip-goal-issues`](https://www.npmjs.com/package/@robertdevore/paperclip-goal-issues)
 - Source and releases: [github.com/robertdevore/paperclip-goal-issues](https://github.com/robertdevore/paperclip-goal-issues)
-- Current package version: `v0.1.1`
-
-## Install the published plugin
-
-Install it into a self-hosted Paperclip instance with the Paperclip CLI or Plugin Manager:
-
-```bash
-paperclipai plugin install @robertdevore/paperclip-goal-issues
-paperclipai plugin inspect robertdevore.paperclip-goal-issues
-```
-
-The inspection should report `status=ready`. Enable the experimental **Goals** surface in Paperclip settings, then reload Paperclip if necessary. You will see **Related Issues (N)** on goal detail pages and **Goals** on issue detail pages.
-
-If you are asking a Hermes agent to install it, use:
-
-> Install `@robertdevore/paperclip-goal-issues` with `paperclipai plugin install @robertdevore/paperclip-goal-issues`. Verify that `robertdevore.paperclip-goal-issues` reports `status=ready`, and report any compatibility or installation error.
+- Repository version `v0.1.2`
 
 ## Requirements
 
 - Paperclip with external plugin support.
-- Node.js 20 or newer on the Paperclip host.
-- The experimental Paperclip Goals surface enabled.
+- Node.js 24.11 or newer for the checked Paperclip host.
+- Enable the Goals surface to open native goal detail pages.
 
-### Current Paperclip compatibility status
+### Current Paperclip compatibility
 
-The issue Goals tab uses Paperclip's existing issue detail extension point. The Related Issues tab requires a Paperclip host that renders `detailTab` contributions on goal detail pages. Hosts without that goal slot can install the plugin, but cannot render the goal tab until the host capability is available.
-
-Dynamic `(N)` tab counts require the host's dynamic detail-tab badge support. Without it, the Related Issues tab still works but displays without the live count.
-
-The plugin SDK does not yet expose a first-class `goalId` filter for issue reads. Until that is added, the worker pages through visible company issues and filters native goal links itself. This is correct but less efficient for very large companies. See [CORE_REQUIREMENTS.md](./CORE_REQUIREMENTS.md) for the remaining Paperclip-team requests.
+Upstream Paperclip at `820014bd` hides issue tabs in the default chat layout. This build uses a collapsible task detail panel. The goal detail page lacks a plugin outlet, so this build adds a company page with a goal selector. The goal tab and dynamic badge are optional extensions for hosts that implement them. See [host requirements and scaling limits](./CORE_REQUIREMENTS.md).
 
 ## How it works
 
-- Open a goal and select **Related Issues (N)**.
+- Select **Browse goal issues** on a task or **Goal Issues** on hosts with plugin sidebar links and choose a goal.
 - Search by issue identifier or title, then select **Link**.
-- Open an issue and select **Goals**.
+- Open an issue and select **Show goals**.
 - Search by goal title, then select **Link**.
-- The same relationship is visible from both the goal and issue pages.
+- The same relationship is visible from the Goal Issues page and the issue panel.
 - Company-scoped navigation preserves URLs such as `/KUJ/goals/<goal-id>` and `/KUJ/issues/KUJ-83`.
 
 The plugin distinguishes two relationship types:
@@ -51,7 +32,7 @@ The plugin distinguishes two relationship types:
 - **Paperclip goal link** — the native `issues.goal_id` relationship. It is read by the plugin and cannot be removed from the plugin UI.
 - **Plugin link** — an additional relationship stored in the plugin's isolated `goal_issues` database namespace. It can be removed with **Unlink**.
 
-The plugin does not add a sidebar page or change Paperclip's core issue or goal schema.
+The plugin does not change Paperclip's core issue or goal schema.
 
 ## Upgrade or uninstall
 

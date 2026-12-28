@@ -25,14 +25,16 @@ function goal(id: string, companyId: string): Goal {
 }
 
 describe("goal issues plugin", () => {
-  it("declares the goal detail extension without adding a sidebar entry", () => {
+  it("declares the company page and detail extensions", () => {
     expect(manifest.capabilities).toEqual(expect.arrayContaining([
       "database.namespace.migrate", "database.namespace.read", "database.namespace.write",
       "goals.read", "issues.read", "ui.detailTab.register",
     ]));
     expect(manifest.ui?.slots).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "page", routePath: "goal-issues" }),
+      expect.objectContaining({ type: "sidebar", exportName: "GoalIssuesSidebar" }),
       expect.objectContaining({ type: "detailTab", entityTypes: ["goal"], badgeExportName: "GoalIssuesTabBadge" }),
-      expect.objectContaining({ type: "detailTab", entityTypes: ["issue"], exportName: "IssueGoalsDetailTab" }),
+      expect.objectContaining({ type: "taskDetailView", entityTypes: ["issue"], exportName: "IssueGoalsPanel" }),
     ]));
   });
 
@@ -86,4 +88,20 @@ describe("goal issues plugin", () => {
     expect(data.related.map((row) => row.id)).toEqual([coreGoalId, pluginGoalId]);
     expect(data.available).toEqual([]);
   });
+});
+
+it("finds a native link beyond the old issue and goal cutoffs", async () => {
+  const companyId = "company";
+  const goals = Array.from({ length: 501 }, (_, i) => goal(String(i), companyId));
+  const harness = createTestHarness({ manifest });
+  harness.seed({ goals });
+  await plugin.definition.setup(harness.ctx);
+  harness.ctx.issues.list = async ({ offset = 0, limit = 200 }) =>
+    Array.from({ length: Math.min(limit, 10001 - offset) }, (_, i) =>
+      issue(String(offset + i), companyId, offset + i === 10000 ? "500" : null));
+  const options = await harness.getData<{ id: string }[]>("goal-options", { companyId });
+  expect(options).toHaveLength(501);
+  const data = await harness.getData<{ related: Issue[] }>("goal-issues", { companyId, goalId: "500" });
+  expect(data.related.map(row => row.id)).toEqual(["10000"]);
+  expect(data.related[0]).not.toHaveProperty("description");
 });
